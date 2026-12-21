@@ -1,0 +1,119 @@
+name: Auto Unzip Recap Narrator
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Recap-Narrator.zip
+
+permissions:
+  contents: write
+
+jobs:
+  unzip-and-commit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+
+      - name: Verify ZIP file
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="Recap-Narrator.zip"
+
+          if [[ ! -f "$ZIP_FILE" ]]; then
+            echo "::error::Recap-Narrator.zip was not found."
+            exit 1
+          fi
+
+          if head -c 100 "$ZIP_FILE" | grep -q '^version https://git-lfs.github.com/spec/v1'; then
+            echo "::error::Recap-Narrator.zip is a Git LFS pointer file, not the actual ZIP. Check that Git LFS downloaded the file."
+            exit 1
+          fi
+
+          if ! unzip -tq "$ZIP_FILE" >/dev/null; then
+            echo "::error::Recap-Narrator.zip is not a valid or complete ZIP archive."
+            exit 1
+          fi
+
+          echo "ZIP verification successful."
+
+      - name: Extract and move files to repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          EXTRACT_DIR="$TEMP_DIR/extracted"
+          mkdir -p "$EXTRACT_DIR"
+          unzip -q Recap-Narrator.zip -d "$EXTRACT_DIR"
+
+          shopt -s dotglob nullglob
+          TOP_LEVEL_ITEMS=("$EXTRACT_DIR"/*)
+
+          if [[ ${#TOP_LEVEL_ITEMS[@]} -eq 1 && -d "${TOP_LEVEL_ITEMS[0]}" ]]; then
+            SOURCE_DIR="${TOP_LEVEL_ITEMS[0]}"
+            echo "One top-level directory found; moving its contents to the repository root."
+          else
+            SOURCE_DIR="$EXTRACT_DIR"
+            echo "Moving all extracted top-level items to the repository root."
+          fi
+
+          for ITEM in "$SOURCE_DIR"/*; do
+            [[ -e "$ITEM" ]] || continue
+
+            BASENAME="$(basename "$ITEM")"
+
+            if [[ "$BASENAME" == ".git" ]]; then
+              echo "::error::The ZIP contains a .git directory. Refusing to overwrite repository metadata."
+              exit 1
+            fi
+
+            DEST="./$BASENAME"
+
+            if [[ -d "$ITEM" && -d "$DEST" ]]; then
+              # Merge directories so existing repository content is retained.
+              cp -a "$ITEM"/. "$DEST"/
+              rm -rf -- "$ITEM"
+            else
+              rm -rf -- "$DEST"
+              mv -- "$ITEM" "$DEST"
+            fi
+          done
+
+      - name: Configure Git
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit extracted contents
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Auto-unzip Recap-Narrator.zip"
+
+      - name: Push to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin HEAD:main
