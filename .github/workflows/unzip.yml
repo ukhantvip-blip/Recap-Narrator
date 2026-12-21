@@ -19,6 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          token: ${{ secrets.REPO_PAT }}
           lfs: true
           fetch-depth: 0
 
@@ -82,7 +83,6 @@ jobs:
             DEST="./$BASENAME"
 
             if [[ -d "$ITEM" && -d "$DEST" ]]; then
-              # Merge directories so existing repository content is retained.
               cp -a "$ITEM"/. "$DEST"/
               rm -rf -- "$ITEM"
             else
