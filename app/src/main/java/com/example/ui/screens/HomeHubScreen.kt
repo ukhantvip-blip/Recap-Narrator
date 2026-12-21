@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -107,12 +108,12 @@ fun HomeHubScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.linearGradient(listOf(EmberRed, EmberDeep))),
+                        .background(Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0B2B55)))),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MovieCreation,
-                        contentDescription = null,
+                        contentDescription = "CZAI",
                         tint = TextPrimary,
                         modifier = Modifier.size(22.dp),
                     )
@@ -120,7 +121,7 @@ fun HomeHubScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Recap Studio",
+                        text = "CZAI",
                         style = MaterialTheme.typography.headlineSmall,
                         color = TextPrimary,
                     )
