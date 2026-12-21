@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
@@ -57,6 +58,7 @@ import com.example.data.local.SyncMode
 import com.example.data.local.TranslationStyle
 import com.example.media.AspectRatioPreset
 import com.example.media.LookSpec
+import com.example.media.MirrorMode
 import com.example.media.RenderPipelineMath
 import com.example.media.RenderStudioConfig
 import com.example.media.VideoMetadataHelper
@@ -408,6 +410,43 @@ fun RenderScreen(
                     isExpanded = isPreviewExpanded,
                     onToggleExpand = { isPreviewExpanded = !isPreviewExpanded },
                 )
+
+                // Quick horizontal mirror control: visible directly below the preview.
+                val mirrorEnabled = MirrorMode.byId(studioConfig.mirrorModeId) == MirrorMode.FULL
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CardSurfaceElevated,
+                    border = BorderStroke(1.dp, if (mirrorEnabled) EmberRed.copy(alpha = 0.75f) else SubtleBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onUpdateStudioConfig(
+                                studioConfig.copy(
+                                    mirrorModeId = if (mirrorEnabled) MirrorMode.OFF.id else MirrorMode.FULL.id
+                                )
+                            )
+                        }
+                        .testTag("render_quick_mirror_toggle"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Flip,
+                            contentDescription = "Mirror video",
+                            tint = if (mirrorEnabled) EmberRed else TextSecondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ဗီဒီယို ဘယ်/ညာ ပြောင်း (Mirror)", color = TextPrimary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(if (mirrorEnabled) "ဖွင့်ထားသည် — ဘယ်/ညာ ပြောင်းပြီး ထုတ်မည်" else "ပိတ်ထားသည် — မူရင်းအတိုင်း ထုတ်မည်", color = TextMuted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(if (mirrorEnabled) "ON" else "OFF", color = if (mirrorEnabled) EmberRed else TextSecondary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
 
                 // Active Contextual Tool Panel Card
                 RenderToolPanelContent(
