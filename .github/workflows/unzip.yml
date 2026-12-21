@@ -20,7 +20,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.REPO_PAT }}
           lfs: true
           fetch-depth: 0
 
@@ -69,6 +68,12 @@ jobs:
           else
             SOURCE_DIR="$EXTRACT_DIR"
             echo "Moving all extracted top-level items to the repository root."
+          fi
+
+          # Preserve the repository's existing GitHub Actions workflows.
+          # The default GITHUB_TOKEN cannot create or update workflow files.
+          if [[ -d "$SOURCE_DIR/.github/workflows" ]]; then
+            rm -rf -- "$SOURCE_DIR/.github/workflows"
           fi
 
           for ITEM in "$SOURCE_DIR"/*; do
