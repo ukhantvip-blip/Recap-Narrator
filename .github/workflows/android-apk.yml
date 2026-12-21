@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - design/czai-premium-navy-blue
     paths:
       - "app/**"
       - "gradle/**"
@@ -92,7 +93,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Recap-Studio-debug-APK
+          name: CZAI-debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
