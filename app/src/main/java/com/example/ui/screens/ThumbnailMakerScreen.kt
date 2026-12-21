@@ -1,0 +1,795 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.data.remote.ThumbnailGenre
+import com.example.data.remote.ThumbnailTextPosition
+import com.example.media.ThumbnailPosterStyle
+import com.example.media.VideoMetadataHelper
+import com.example.ui.ThumbnailMakerUiState
+import com.example.ui.components.DarkStudioCard
+import com.example.ui.components.ErrorBanner
+import com.example.ui.components.GenreSelectionGrid
+import com.example.ui.components.ResultPosterCard
+import com.example.ui.components.SegmentedToggle
+import com.example.ui.components.SuggestedTitlesCard
+import com.example.ui.components.TopStudioBar
+import com.example.ui.components.YouTubeMetadataCard
+import com.example.ui.components.YouTubePreviewCard
+import com.example.ui.theme.CardSurface
+import com.example.ui.theme.CardSurfaceElevated
+import com.example.ui.theme.EmberDeep
+import com.example.ui.theme.EmberRed
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.SubtleBorder
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SuccessGreenBg
+import com.example.ui.theme.SuccessGreenBorder
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+@Composable
+fun ThumbnailMakerScreen(
+    uiState: ThumbnailMakerUiState,
+    onBack: () -> Unit,
+    onPickVideo: (Uri) -> Unit,
+    onAddImages: (List<Uri>) -> Unit,
+    onAddCurrentFrame: () -> Unit,
+    onAutoExtract4Frames: () -> Unit = {},
+    onRemoveRefAt: (Int) -> Unit,
+    onSeekVideoFrame: (Long) -> Unit,
+    onSelectGenre: (ThumbnailGenre) -> Unit,
+    onSelectPosterStyle: (ThumbnailPosterStyle) -> Unit = {},
+    onSelectPosition: (ThumbnailTextPosition) -> Unit,
+    onSelectTitle: (String) -> Unit,
+    onUpdateBottomHook: (String) -> Unit = {},
+    onRefreshLivePreview: (
+        headline: String,
+        bottomHookText: String,
+        badgeText: String,
+        channelName: String,
+        accentColorArgb: Int,
+        showScrim: Boolean,
+        sizeTier: Int,
+        position: ThumbnailTextPosition,
+        style: ThumbnailPosterStyle,
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onGenerateAll: () -> Unit,
+    onRegeneratePoster: () -> Unit,
+    onUseOriginalFrame: () -> Unit = {},
+    onRegenerateMetadata: () -> Unit,
+    onBurnBurmeseAndSave: (
+        headline: String,
+        bottomHookText: String,
+        badgeText: String,
+        channelName: String,
+        accentColorArgb: Int,
+        showScrim: Boolean,
+        sizeTier: Int,
+        position: ThumbnailTextPosition,
+        style: ThumbnailPosterStyle,
+    ) -> Unit,
+    onClearMessages: () -> Unit,
+) {
+    var headline by remember { mutableStateOf(uiState.selectedTitle) }
+    var bottomHookText by remember { mutableStateOf(uiState.bottomHookText) }
+    var badgeText by remember { mutableStateOf("Season 1-2") }
+    var channelName by remember { mutableStateOf("") }
+    var showScrim by remember { mutableStateOf(true) }
+    var accentIndex by remember { mutableIntStateOf(0) }
+    var sizeTier by remember { mutableIntStateOf(1) }
+    var showAdvancedStyle by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.selectedTitle) {
+        if (uiState.selectedTitle.isNotBlank() && uiState.selectedTitle != headline) {
+            headline = uiState.selectedTitle
+        }
+    }
+    LaunchedEffect(uiState.bottomHookText) {
+        if (uiState.bottomHookText.isNotBlank() && uiState.bottomHookText != bottomHookText) {
+            bottomHookText = uiState.bottomHookText
+        }
+    }
+
+    val accentColors = remember {
+        listOf(
+            EmberRed,
+            Color(0xFFFBBF24),
+            Color(0xFF22D3EE),
+            Color(0xFFF4F4F6),
+        )
+    }
+    val selectedAccent = accentColors[accentIndex]
+
+    // Auto-render live Epic Donghua brush-stroke + ornate gold banner preview
+    LaunchedEffect(
+        uiState.generatedPosterBitmap,
+        headline,
+        bottomHookText,
+        badgeText,
+        channelName,
+        accentIndex,
+        showScrim,
+        sizeTier,
+        uiState.textPosition,
+        uiState.posterStyle,
+    ) {
+        if (uiState.generatedPosterBitmap != null) {
+            onRefreshLivePreview(
+                headline,
+                bottomHookText,
+                badgeText,
+                channelName,
+                selectedAccent.toArgb(),
+                showScrim,
+                sizeTier,
+                uiState.textPosition,
+                uiState.posterStyle,
+            )
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onPickVideo(uri)
+    }
+
+    val multiImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 4)
+    ) { uris ->
+        if (uris.isNotEmpty()) onAddImages(uris)
+    }
+
+    Scaffold(
+        containerColor = ObsidianBg,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            TopStudioBar(
+                title = "AI Thumbnail Maker",
+                onBack = onBack,
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 620.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Step 1: Reference Photos & Video Frame Scrubber
+                item {
+                    DarkStudioCard {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = EmberRed.copy(alpha = 0.2f),
+                                border = BorderStroke(1.dp, EmberRed.copy(alpha = 0.5f)),
+                            ) {
+                                Text(
+                                    text = "အဆင့် (၁)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmberRed,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            Text(
+                                text = "ပုံများ (သို့) Video Frame ရွေးပါ",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "ပုံ ၄ ပုံအထိ ထည့်ပြီး AI နဲ့ 3D Donghua Poster ပေါင်းစပ်ဖန်တီးနိုင်ပါတယ်",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    multiImagePicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("thumb_pick_images_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, SubtleBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CardSurfaceElevated,
+                                    contentColor = TextPrimary,
+                                ),
+                            ) {
+                                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Photos")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    videoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("thumb_pick_video_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, SubtleBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = CardSurfaceElevated,
+                                    contentColor = TextPrimary,
+                                ),
+                            ) {
+                                Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Video Frame")
+                            }
+                        }
+
+                        if (uiState.isVideoSource && uiState.sourceDurationMs > 0L) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Frame Timestamp", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                                Text(
+                                    text = "${VideoMetadataHelper.formatDuration(uiState.currentPositionMs)} / ${VideoMetadataHelper.formatDuration(uiState.sourceDurationMs)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = EmberRed,
+                                )
+                            }
+                            Slider(
+                                value = uiState.currentPositionMs.toFloat(),
+                                onValueChange = { pos -> onSeekVideoFrame(pos.toLong()) },
+                                valueRange = 0f..uiState.sourceDurationMs.toFloat().coerceAtLeast(1000f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = EmberRed,
+                                    activeTrackColor = EmberRed,
+                                    inactiveTrackColor = CardSurfaceElevated,
+                                ),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = EmberRed.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, EmberRed.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(onClick = onAddCurrentFrame),
+                                ) {
+                                    Text(
+                                        text = "+ ဒီ Frame ထည့်မည်",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = CardSurfaceElevated,
+                                    border = BorderStroke(1.dp, EmberRed.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !uiState.isBusy, onClick = onAutoExtract4Frames)
+                                        .testTag("thumb_auto_4_frames_button"),
+                                ) {
+                                    Text(
+                                        text = if (uiState.isBusy) "ထုတ်နေသည်..." else "✨ Auto 4 Frames",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmberRed,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.referencePhotos.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                uiState.referencePhotos.forEachIndexed { idx, bmp ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 112.dp, height = 66.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(1.dp, SubtleBorder, RoundedCornerShape(10.dp)),
+                                    ) {
+                                        Image(
+                                            bitmap = bmp.asImageBitmap(),
+                                            contentDescription = "Reference photo ${idx + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.72f))
+                                                .clickable { onRemoveRefAt(idx) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = "Remove photo",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Step 2: 2x3 Genre Grid + Big Orange Gradient Analyze Button matching IMG_20261219_145838_841
+                item {
+                    DarkStudioCard {
+                        GenreSelectionGrid(
+                            selectedGenre = uiState.selectedGenre,
+                            onSelectGenre = onSelectGenre,
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        val isWorking = uiState.isGeneratingTitles || uiState.isGeneratingPoster
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFFFF4B3E),
+                                            Color(0xFFFF7A18),
+                                        )
+                                    )
+                                )
+                                .clickable(
+                                    enabled = (uiState.referencePhotos.isNotEmpty() || uiState.sourceBitmap != null) && !isWorking,
+                                    onClick = onGenerateAll,
+                                )
+                                .padding(horizontal = 18.dp, vertical = 20.dp)
+                                .testTag("thumb_generate_15_titles_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                if (uiState.isGeneratingTitles) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.5.dp,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = if (uiState.isGeneratingTitles) {
+                                        "ပုံများကို လေ့လာပြီး ခေါင်းစဉ်ထုတ်နေပါသည်..."
+                                    } else {
+                                        "ပုံများကိုလေ့လာပြီး\nခေါင်းစဉ် ၁၅ ခု ပြန်ထုတ်မည်"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 15 AI Suggested Titles picker
+                if (uiState.suggestedTitles.isNotEmpty()) {
+                    item {
+                        SuggestedTitlesCard(
+                            titles = uiState.suggestedTitles,
+                            selectedTitle = headline,
+                            onSelectTitle = {
+                                headline = it
+                                onSelectTitle(it)
+                            },
+                        )
+                    }
+                }
+
+                // Editable Burmese Title + Epic Donghua Style Controls
+                item {
+                    DarkStudioCard {
+                        Text(
+                            text = "Poster စတိုင် (Design Style)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextSecondary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        SegmentedToggle(
+                            options = listOf("Epic Donghua", "Classic"),
+                            selectedIndex = if (uiState.posterStyle == ThumbnailPosterStyle.EPIC_DONGHUA) 0 else 1,
+                            onSelect = { idx ->
+                                onSelectPosterStyle(
+                                    if (idx == 0) ThumbnailPosterStyle.EPIC_DONGHUA else ThumbnailPosterStyle.CLASSIC
+                                )
+                            },
+                            testTagPrefix = "thumb_poster_style_toggle",
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = headline,
+                            onValueChange = {
+                                headline = it
+                                onSelectTitle(it)
+                            },
+                            label = { Text("အဓိက ခေါင်းစဉ် (အဝါ/အဖြူ Brush Stroke)", color = TextSecondary) },
+                            placeholder = { Text("တောင်ကြီးတစ်ခုလုံးကို\nသူပိုင်သွားပြီ!", color = TextMuted) },
+                            maxLines = 2,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ObsidianBg,
+                                unfocusedContainerColor = ObsidianBg,
+                                focusedBorderColor = EmberRed,
+                                unfocusedBorderColor = SubtleBorder,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("thumb_headline_input"),
+                        )
+
+                        if (uiState.posterStyle == ThumbnailPosterStyle.EPIC_DONGHUA) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = bottomHookText,
+                                onValueChange = {
+                                    bottomHookText = it
+                                    onUpdateBottomHook(it)
+                                },
+                                label = { Text("အောက်ခြေ Gold Banner စာသား (Hook)", color = TextSecondary) },
+                                placeholder = { Text("နှုတ်ဆိုးတွေကို NPC အဖြစ်ခန့်ပြီး\nကမ္ဘာကျော်အပန်းဖြေစခန်း တည်ဆောက်ခဲ့တာ", color = TextMuted) },
+                                maxLines = 2,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = ObsidianBg,
+                                    unfocusedContainerColor = ObsidianBg,
+                                    focusedBorderColor = Color(0xFFFBBF24),
+                                    unfocusedBorderColor = SubtleBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("thumb_bottom_hook_input"),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = badgeText,
+                                    onValueChange = { badgeText = it },
+                                    label = { Text("Season / Part", color = TextSecondary) },
+                                    placeholder = { Text("Season 1-2", color = TextMuted) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = ObsidianBg,
+                                        unfocusedContainerColor = ObsidianBg,
+                                        focusedBorderColor = EmberRed,
+                                        unfocusedBorderColor = SubtleBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("thumb_season_badge_input"),
+                                )
+                                OutlinedTextField(
+                                    value = channelName,
+                                    onValueChange = { channelName = it },
+                                    label = { Text("Channel Logo (Optional)", color = TextSecondary) },
+                                    placeholder = { Text("e.g. Recap TV", color = TextMuted) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = ObsidianBg,
+                                        unfocusedContainerColor = ObsidianBg,
+                                        focusedBorderColor = Color(0xFFFBBF24),
+                                        unfocusedBorderColor = SubtleBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("thumb_channel_name_input"),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showAdvancedStyle = !showAdvancedStyle }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Font Size / Scrim ဆက်တင်များ",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextSecondary,
+                            )
+                            Icon(
+                                imageVector = if (showAdvancedStyle) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                            )
+                        }
+
+                        if (showAdvancedStyle) {
+                            if (uiState.posterStyle == ThumbnailPosterStyle.CLASSIC) {
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = badgeText,
+                                    onValueChange = { badgeText = it },
+                                    label = { Text("Optional Badge (e.g. PART 1)", color = TextSecondary) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = ObsidianBg,
+                                        unfocusedContainerColor = ObsidianBg,
+                                        focusedBorderColor = EmberRed,
+                                        unfocusedBorderColor = SubtleBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            SegmentedToggle(
+                                options = listOf("Compact", "Bold", "Giant"),
+                                selectedIndex = sizeTier,
+                                onSelect = { sizeTier = it },
+                                testTagPrefix = "thumb_size_toggle",
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Dark Gradient Scrim", style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                Switch(
+                                    checked = showScrim,
+                                    onCheckedChange = { showScrim = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = TextPrimary,
+                                        checkedTrackColor = EmberRed,
+                                    ),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Badge Accent", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    accentColors.forEachIndexed { idx, color ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(color)
+                                                .border(
+                                                    width = if (idx == accentIndex) 2.5.dp else 1.dp,
+                                                    color = if (idx == accentIndex) TextPrimary else SubtleBorder,
+                                                    shape = CircleShape,
+                                                )
+                                                .clickable { accentIndex = idx }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Step 3: Result Poster Card + Position Dropdown + Burn Burmese Button
+                item {
+                    ResultPosterCard(
+                        posterBitmap = uiState.renderedCoverBitmap ?: uiState.generatedPosterBitmap,
+                        fallbackBitmap = uiState.sourceBitmap ?: uiState.referencePhotos.lastOrNull(),
+                        isGeneratingPoster = uiState.isGeneratingPoster,
+                        isBusy = uiState.isBusy,
+                        selectedPosition = uiState.textPosition,
+                        onSelectPosition = onSelectPosition,
+                        onRegeneratePoster = onRegeneratePoster,
+                        onUseOriginalFrame = onUseOriginalFrame,
+                        onBurnAndSave = {
+                            onBurnBurmeseAndSave(
+                                headline,
+                                bottomHookText,
+                                badgeText,
+                                channelName,
+                                selectedAccent.toArgb(),
+                                showScrim,
+                                sizeTier,
+                                uiState.textPosition,
+                                uiState.posterStyle,
+                            )
+                        },
+                    )
+                }
+
+                uiState.errorMessage?.let { err ->
+                    item { ErrorBanner(message = err, onDismiss = onClearMessages) }
+                }
+
+                uiState.infoMessage?.let { info ->
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onClearMessages),
+                            shape = RoundedCornerShape(14.dp),
+                            color = SuccessGreenBg,
+                            border = BorderStroke(1.dp, SuccessGreenBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen)
+                                Spacer(Modifier.width(8.dp))
+                                Text(info, style = MaterialTheme.typography.bodyMedium, color = SuccessGreen)
+                            }
+                        }
+                    }
+                }
+
+                // YouTube Preview Card matching IMG_20261219_145859_173
+                item {
+                    YouTubePreviewCard(
+                        renderedBitmap = uiState.renderedCoverBitmap,
+                        posterBitmap = uiState.generatedPosterBitmap,
+                        headline = headline,
+                        durationLabel = uiState.durationLabel,
+                        textPosition = uiState.textPosition,
+                        showScrim = showScrim,
+                    )
+                }
+
+                // YouTube Ready Title & Description Copy Card matching IMG_20261219_145859_173
+                item {
+                    YouTubeMetadataCard(
+                        youtubeTitle = uiState.youtubeTitle.ifBlank { headline },
+                        youtubeDescription = uiState.youtubeDescription,
+                        isGenerating = uiState.isGeneratingMetadata,
+                        onRegenerate = onRegenerateMetadata,
+                    )
+                }
+
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}

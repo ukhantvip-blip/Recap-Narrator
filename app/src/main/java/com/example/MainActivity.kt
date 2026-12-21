@@ -1,0 +1,540 @@
+package com.example
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.ui.RecapViewModel
+import com.example.ui.screens.BilibiliDownloaderScreen
+import com.example.ui.screens.CombineClipsScreen
+import com.example.ui.screens.EpisodeMakerScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.HomeHubScreen
+import com.example.ui.screens.ImportVideoScreen
+import com.example.ui.screens.ProjectPipelineScreen
+import com.example.ui.screens.RenderScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SubtitleModeScreen
+import com.example.ui.screens.ThumbnailMakerScreen
+import com.example.ui.screens.TranscriptionScreen
+import com.example.ui.screens.TranslationScreen
+import com.example.ui.screens.VoiceOverScreen
+import com.example.ui.theme.RecapStudioTheme
+
+private object Routes {
+    const val HOME_HUB = "home_hub"
+    const val HISTORY = "history"
+    const val BILIBILI = "bilibili"
+    const val EPISODE_MAKER = "episode_maker"
+    const val COMBINE_CLIPS = "combine_clips"
+    const val THUMBNAIL_MAKER = "thumbnail_maker"
+    const val SUBTITLE_MODE = "subtitle_mode"
+    const val IMPORT = "import"
+    const val SETTINGS = "settings"
+    const val PIPELINE = "pipeline/{projectId}"
+    const val TRANSCRIPTION = "transcription/{projectId}"
+    const val TRANSLATION = "translation/{projectId}"
+    const val VOICEOVER = "voiceover/{projectId}"
+    const val RENDER = "render/{projectId}"
+
+    fun pipeline(id: Long) = "pipeline/$id"
+    fun transcription(id: Long) = "transcription/$id"
+    fun translation(id: Long) = "translation/$id"
+    fun voiceover(id: Long) = "voiceover/$id"
+    fun render(id: Long) = "render/$id"
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        setContent {
+            RecapStudioTheme {
+                RecapStudioApp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecapStudioApp(viewModel: RecapViewModel = viewModel()) {
+    val navController = rememberNavController()
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val segmentCounts by viewModel.segmentCounts.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val transcriptionStates by viewModel.transcriptionStates.collectAsStateWithLifecycle()
+    val sharedGeminiModels by viewModel.sharedGeminiModels.collectAsStateWithLifecycle()
+    val translationStates by viewModel.translationStates.collectAsStateWithLifecycle()
+    val voiceOverState by viewModel.voiceOverState.collectAsStateWithLifecycle()
+    val voiceOverStates by viewModel.voiceOverStates.collectAsStateWithLifecycle()
+    val renderStates by viewModel.renderStates.collectAsStateWithLifecycle()
+    val keyTestState by viewModel.keyTestState.collectAsStateWithLifecycle()
+    val bilibiliState by viewModel.bilibiliState.collectAsStateWithLifecycle()
+    val episodeState by viewModel.episodeState.collectAsStateWithLifecycle()
+    val combineState by viewModel.combineState.collectAsStateWithLifecycle()
+    val thumbnailState by viewModel.thumbnailState.collectAsStateWithLifecycle()
+    val subtitleModeState by viewModel.subtitleModeState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Ongoing background task notification falls back gracefully if denied */ }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME_HUB,
+    ) {
+        composable(Routes.HOME_HUB) {
+            HomeHubScreen(
+                projectCount = projects.size,
+                settings = settings,
+                onCreateDubbing = {
+                    viewModel.resetImportState(isSubtitleMode = false)
+                    navController.navigate(Routes.IMPORT)
+                },
+                onOpenBilibili = { navController.navigate(Routes.BILIBILI) },
+                onOpenEpisodeMaker = { navController.navigate(Routes.EPISODE_MAKER) },
+                onOpenThumbnailMaker = { navController.navigate(Routes.THUMBNAIL_MAKER) },
+                onOpenCombineClips = { navController.navigate(Routes.COMBINE_CLIPS) },
+                onOpenSubtitleMode = {
+                    viewModel.resetImportState(isSubtitleMode = true)
+                    navController.navigate(Routes.IMPORT)
+                },
+                onOpenHistory = { navController.navigate(Routes.HISTORY) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            )
+        }
+
+        composable(Routes.HISTORY) {
+            val activeLabels = buildMap<Long, String> {
+                transcriptionStates.forEach { (id, st) ->
+                    if (st.isRunning) put(id, "Transcribing...")
+                }
+                translationStates.forEach { (id, st) ->
+                    if (st.isRunning) put(id, "Translating...")
+                }
+                voiceOverStates.forEach { (id, st) ->
+                    if (st.isGenerating) put(id, "Voice Over...")
+                }
+                renderStates.forEach { (id, st) ->
+                    if (st.isRendering) put(id, "Rendering ${st.progress.percentage}%")
+                }
+            }
+            HistoryScreen(
+                projects = projects,
+                segmentCounts = segmentCounts,
+                activeTaskLabels = activeLabels,
+                onBack = { navController.popBackStack() },
+                onCreateNew = {
+                    viewModel.resetImportState()
+                    navController.navigate(Routes.IMPORT)
+                },
+                onOpenProject = { projectId ->
+                    navController.navigate(Routes.pipeline(projectId))
+                },
+                onDeleteProject = { proj -> viewModel.deleteProject(proj) },
+            )
+        }
+
+        composable(Routes.BILIBILI) {
+            BilibiliDownloaderScreen(
+                uiState = bilibiliState,
+                onBack = { navController.popBackStack() },
+                onFetchLink = { url -> viewModel.fetchBilibiliVideo(url) },
+                onTogglePage = { cid -> viewModel.toggleBilibiliPage(cid) },
+                onSelectAllPages = { selected -> viewModel.selectAllBilibiliPages(selected) },
+                onSelectQuality = { qn -> viewModel.selectBilibiliQuality(qn) },
+                onDownloadSelected = { viewModel.downloadSelectedBilibiliPages() },
+                onClearHistory = { viewModel.clearBilibiliHistory() },
+                onRemoveHistoryItem = { bvid -> viewModel.removeBilibiliHistoryItem(bvid) },
+                onClearMessages = { viewModel.clearBilibiliMessages() },
+            )
+        }
+
+        composable(Routes.EPISODE_MAKER) {
+            EpisodeMakerScreen(
+                uiState = episodeState,
+                onBack = { navController.popBackStack() },
+                onPickVideo = { uri -> viewModel.pickEpisodeSourceVideo(uri) },
+                onCutEpisodes = { ranges -> viewModel.cutAndSaveEpisodes(ranges) },
+                onClearMessages = { viewModel.clearEpisodeMessages() },
+            )
+        }
+
+        composable(Routes.COMBINE_CLIPS) {
+            CombineClipsScreen(
+                uiState = combineState,
+                onBack = { navController.popBackStack() },
+                onAddClips = { uris -> viewModel.addCombineClips(uris) },
+                onMoveClip = { from, to -> viewModel.moveCombineClip(from, to) },
+                onRemoveClip = { idx -> viewModel.removeCombineClip(idx) },
+                onCombineAndSave = { viewModel.combineAndSaveClips() },
+                onClearMessages = { viewModel.clearCombineMessages() },
+            )
+        }
+
+        composable(Routes.THUMBNAIL_MAKER) {
+            ThumbnailMakerScreen(
+                uiState = thumbnailState,
+                onBack = { navController.popBackStack() },
+                onPickVideo = { uri -> viewModel.pickThumbnailVideo(uri) },
+                onAddImages = { uris -> viewModel.addThumbnailReferenceImages(uris) },
+                onAddCurrentFrame = { viewModel.addCurrentVideoFrameToReferences() },
+                onAutoExtract4Frames = { viewModel.extractAuto4FramesFromThumbnailVideo() },
+                onRemoveRefAt = { idx -> viewModel.removeThumbnailReferenceAt(idx) },
+                onSeekVideoFrame = { posMs -> viewModel.seekThumbnailVideoFrame(posMs) },
+                onSelectGenre = { genre -> viewModel.selectThumbnailGenre(genre) },
+                onSelectPosterStyle = { style -> viewModel.selectThumbnailPosterStyle(style) },
+                onSelectPosition = { pos -> viewModel.selectThumbnailTextPosition(pos) },
+                onSelectTitle = { title -> viewModel.selectThumbnailHeadline(title) },
+                onUpdateBottomHook = { hook -> viewModel.updateThumbnailBottomHook(hook) },
+                onRefreshLivePreview = { headline, hook, badge, channel, accent, scrim, tier, position, style ->
+                    viewModel.refreshThumbnailLivePreview(
+                        headline = headline,
+                        bottomHookText = hook,
+                        badgeText = badge,
+                        channelName = channel,
+                        accentColorArgb = accent,
+                        showScrim = scrim,
+                        sizeTier = tier,
+                        position = position,
+                        style = style,
+                    )
+                },
+                onGenerateAll = { viewModel.generateThumbnailTitlesAndPoster() },
+                onRegeneratePoster = { viewModel.regenerateThumbnailPoster() },
+                onUseOriginalFrame = { viewModel.useOriginalFrameAsThumbnailPoster() },
+                onRegenerateMetadata = { viewModel.regenerateYoutubeMetadata() },
+                onBurnBurmeseAndSave = { headline, hook, badge, channel, accent, scrim, tier, position, style ->
+                    viewModel.burnBurmeseTextAndSaveThumbnail(
+                        headline = headline,
+                        bottomHookText = hook,
+                        badgeText = badge,
+                        channelName = channel,
+                        accentColorArgb = accent,
+                        showScrim = scrim,
+                        sizeTier = tier,
+                        position = position,
+                        style = style,
+                    )
+                },
+                onClearMessages = { viewModel.clearThumbnailMessages() },
+            )
+        }
+
+        composable(Routes.SUBTITLE_MODE) {
+            SubtitleModeScreen(
+                uiState = subtitleModeState,
+                projects = projects,
+                segmentCounts = segmentCounts,
+                settings = settings,
+                onBack = { navController.popBackStack() },
+                onPickVideo = { uri -> viewModel.pickSubtitleModeVideo(uri) },
+                onPickSrtFile = { uri -> viewModel.pickSubtitleModeSrt(uri) },
+                onImportFromProject = { proj -> viewModel.importSubtitleCuesFromProject(proj) },
+                onUpdateSubtitleStyle = { fontId, fontPx, backdrop ->
+                    viewModel.saveSubtitleStyle(fontId, fontPx, backdrop)
+                },
+                onBurnSubtitles = { fontId, fontPx, backdrop ->
+                    viewModel.burnSubtitlesInSubtitleMode(fontId, fontPx, backdrop)
+                },
+                onClearMessages = { viewModel.clearSubtitleModeMessages() },
+            )
+        }
+
+        composable(Routes.IMPORT) {
+            ImportVideoScreen(
+                state = importState,
+                onBack = { navController.popBackStack() },
+                onVideoPicked = { uri -> viewModel.onVideoSelected(uri) },
+                onProjectNameChange = { name -> viewModel.updateImportProjectName(name) },
+                onBetterModeChange = { enabled -> viewModel.updateImportBetterMode(enabled) },
+                onCreateProject = {
+                    viewModel.createProjectFromImport { newProjectId ->
+                        navController.navigate(Routes.pipeline(newProjectId)) {
+                            popUpTo(Routes.IMPORT) { inclusive = true }
+                        }
+                    }
+                },
+                onOpenQuickSrtBurner = {
+                    navController.navigate(Routes.SUBTITLE_MODE)
+                },
+            )
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                settings = settings,
+                keyTestState = keyTestState,
+                voiceOverState = voiceOverState,
+                onBack = { navController.popBackStack() },
+                onSaveKeys = { assemblyKey, geminiKey ->
+                    viewModel.saveApiKeys(assemblyKey, geminiKey)
+                },
+                onTestAssemblyKey = { key -> viewModel.testAssemblyAiKey(key) },
+                onTestGeminiKey = { key -> viewModel.testGeminiKey(key) },
+                onDownloadVoice = { voice -> viewModel.downloadVoicePack(voice) },
+                onDeleteVoice = { voiceId -> viewModel.deleteVoicePack(voiceId) },
+                onUpdateFinalVoiceSpeed = { speed -> viewModel.saveRenderVoiceSpeed(speed) },
+                onToggleSteadyPace = { enabled -> viewModel.saveVoxCpmSteadyPace(enabled) },
+                onToggleNormalizeLoudness = { enabled -> viewModel.saveNormalizeVoiceLoudness(enabled) },
+            )
+        }
+
+        composable(
+            route = Routes.PIPELINE,
+            arguments = listOf(navArgument("projectId") { type = NavType.LongType })
+        ) { entry ->
+            val projectId = entry.arguments?.getLong("projectId") ?: return@composable
+            val project by viewModel.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
+            val segments by viewModel.observeSegments(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+            project?.let { proj ->
+                ProjectPipelineScreen(
+                    project = proj,
+                    segmentCount = segments.size,
+                    transcriptionStatusText = transcriptionStates[projectId]?.statusMessage.orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onOpenTranscription = { navController.navigate(Routes.transcription(projectId)) },
+                    onOpenTranslation = { navController.navigate(Routes.translation(projectId)) },
+                    onOpenVoiceOver = { navController.navigate(Routes.voiceover(projectId)) },
+                    onOpenRender = { navController.navigate(Routes.render(projectId)) },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                )
+            }
+        }
+
+        composable(
+            route = Routes.TRANSCRIPTION,
+            arguments = listOf(navArgument("projectId") { type = NavType.LongType })
+        ) { entry ->
+            val projectId = entry.arguments?.getLong("projectId") ?: return@composable
+            val project by viewModel.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
+            val segments by viewModel.observeSegments(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+            project?.let { proj ->
+                val projTranscriptionState = transcriptionStates[projectId]
+                    ?: com.example.ui.TranscriptionUiState()
+                TranscriptionScreen(
+                    project = proj,
+                    segments = segments,
+                    uiState = projTranscriptionState,
+                    hasAssemblyAiKey = settings.hasAssemblyAiKey,
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onSelectSourceLanguage = { code -> viewModel.updateSourceLanguage(proj, code) },
+                    onStartTranscription = { viewModel.startTranscription(projectId) },
+                    onCancelTranscription = { viewModel.cancelTranscription(projectId) },
+                    onEditSegmentText = { seg, txt -> viewModel.updateSegmentSourceText(seg, txt) },
+                    onClearError = { viewModel.clearTranscriptionError(projectId) },
+                )
+            }
+        }
+
+        composable(
+            route = Routes.TRANSLATION,
+            arguments = listOf(navArgument("projectId") { type = NavType.LongType })
+        ) { entry ->
+            val projectId = entry.arguments?.getLong("projectId") ?: return@composable
+            val project by viewModel.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
+            val segments by viewModel.observeSegments(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+            project?.let { proj ->
+                val rawTransState = translationStates[projectId]
+                    ?: com.example.ui.TranslationUiState(availableModels = sharedGeminiModels)
+                val projTranslationState = rawTransState.copy(
+                    availableModels = rawTransState.availableModels.ifEmpty { sharedGeminiModels }
+                )
+                TranslationScreen(
+                    project = proj,
+                    segments = segments,
+                    uiState = projTranslationState,
+                    hasGeminiKey = settings.hasGeminiKey,
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onUpdateTargetLanguage = { lang ->
+                        viewModel.updateTranslationConfig(proj, targetLanguage = lang)
+                    },
+                    onUpdateMode = { mode ->
+                        viewModel.updateTranslationConfig(proj, mode = mode)
+                    },
+                    onSelectModel = { modelId ->
+                        viewModel.updateTranslationConfig(proj, modelId = modelId)
+                    },
+                    onUpdateStyle = { style ->
+                        viewModel.updateTranslationConfig(proj, style = style)
+                    },
+                    onRefreshModels = { viewModel.refreshGeminiModels(projectId) },
+                    onStartAutoTranslate = { viewModel.startAutoTranslation(projectId) },
+                    onCancelAutoTranslate = { viewModel.cancelAutoTranslation(projectId) },
+                    onBuildManualPrompt = { partIndex -> viewModel.generateManualPrompt(proj, segments, partIndex) },
+                    onBuildFixWrongLinesPrompt = { ids -> viewModel.generateFixWrongLinesPrompt(proj, segments, ids) },
+                    onApplyManualJson = { raw, partIdx -> viewModel.applyManualJson(projectId, raw, partIdx) },
+                    onDeleteManualPart = { partIdx -> viewModel.deleteManualPart(projectId, partIdx) },
+                    onEditTranslatedText = { seg, txt -> viewModel.updateSegmentTranslatedText(seg, txt) },
+                    onClearMessages = { viewModel.clearTranslationMessages(projectId) },
+                )
+            }
+        }
+
+        composable(
+            route = Routes.VOICEOVER,
+            arguments = listOf(navArgument("projectId") { type = NavType.LongType })
+        ) { entry ->
+            val projectId = entry.arguments?.getLong("projectId") ?: return@composable
+            val project by viewModel.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
+            val segments by viewModel.observeSegments(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+            project?.let { proj ->
+                val perProjectVoice = voiceOverStates[projectId] ?: com.example.ui.VoiceOverUiState()
+                val mergedVoiceState = perProjectVoice.copy(
+                    installedVoiceIds = voiceOverState.installedVoiceIds,
+                    voiceSizes = voiceOverState.voiceSizes,
+                    downloadProgress = voiceOverState.downloadProgress,
+                    playingAudioPath = voiceOverState.playingAudioPath,
+                    isRecordingSample = voiceOverState.isRecordingSample,
+                    recordingSeconds = voiceOverState.recordingSeconds,
+                    isTestingVoxCpm = voiceOverState.isTestingVoxCpm,
+                    isTestingEdgeTts = voiceOverState.isTestingEdgeTts,
+                    isCloningMiniMax = voiceOverState.isCloningMiniMax,
+                    errorMessage = perProjectVoice.errorMessage ?: voiceOverState.errorMessage,
+                    infoMessage = perProjectVoice.infoMessage ?: voiceOverState.infoMessage,
+                )
+                VoiceOverScreen(
+                    project = proj,
+                    segments = segments,
+                    settings = settings,
+                    uiState = mergedVoiceState,
+                    onBack = {
+                        viewModel.stopRecordingVoxCpmSample()
+                        viewModel.stopAudioPlayback()
+                        navController.popBackStack()
+                    },
+                    onChangeVoiceEngine = { engine -> viewModel.setVoiceEngine(engine) },
+                    onSelectVoice = { id -> viewModel.selectVoiceProfile(proj, id) },
+                    onDownloadVoice = { voice -> viewModel.downloadVoicePack(voice) },
+                    onPreviewVoice = { id -> viewModel.previewVoiceSample(projectId, id, proj.voiceSpeed) },
+                    onSpeedChange = { speed -> viewModel.updateVoiceSpeed(proj, speed) },
+                    onImportSampleUri = { uri -> viewModel.importVoxCpmReferenceSample(projectId, uri) },
+                    onStartRecordSample = { viewModel.startRecordingVoxCpmSample(projectId) },
+                    onStopRecordSample = { viewModel.stopRecordingVoxCpmSample() },
+                    onClearSample = { viewModel.clearVoxCpmReferenceSample() },
+                    onSaveVoxCpmConfig = { url, token, control, prompt, usePrompt, denoise, cfg ->
+                        viewModel.saveVoxCpmConfig(url, token, control, prompt, usePrompt, denoise, cfg)
+                    },
+                    onTestVoxCpm = { viewModel.testVoxCpmConnection(projectId) },
+                    onPreviewVoxCpm = { viewModel.previewVoxCpmVoice(projectId) },
+                    onToggleSteadyPace = { enabled -> viewModel.saveVoxCpmSteadyPace(enabled) },
+                    onSelectVoxCpmConcurrency = { workers -> viewModel.saveVoxCpmConcurrency(workers) },
+                    onToggleSkipExisting = { enabled -> viewModel.saveSkipExistingVoiceClips(enabled) },
+                    onToggleNormalizeLoudness = { enabled -> viewModel.saveNormalizeVoiceLoudness(enabled) },
+                    onRenderSpeedChange = { speed -> viewModel.saveRenderVoiceSpeed(speed) },
+                    onRenderPitchChange = { st -> viewModel.saveRenderVoicePitchSemitones(st) },
+                    onTogglePauseBetweenLines = { enabled -> viewModel.savePauseBetweenLines(enabled) },
+                    onToggleKeepOriginalVideo = { enabled -> viewModel.saveKeepOriginalVideo(enabled) },
+                    onSaveEdgeConfig = { voiceId, pitchHz -> viewModel.saveEdgeTtsConfig(voiceId, pitchHz) },
+                    onTestEdgeTts = { viewModel.testEdgeTtsConnection(projectId) },
+                    onPreviewEdgeTts = { viewModel.previewEdgeTtsVoice(projectId) },
+                    onSaveMiniMaxConfig = { apiKey, model, voiceId ->
+                        viewModel.saveMiniMaxConfig(apiKey, model, voiceId)
+                    },
+                    onImportMiniMaxSampleUri = { uri -> viewModel.importMiniMaxReferenceSample(projectId, uri) },
+                    onClearMiniMaxSample = { viewModel.clearMiniMaxReferenceSample() },
+                    onCloneMiniMaxVoice = { viewModel.cloneMiniMaxVoice(projectId) },
+                    onPreviewMiniMaxVoice = { viewModel.previewMiniMaxVoice(projectId) },
+                    onSaveVoiceClone = { name -> viewModel.saveCurrentVoiceClone(projectId, name) },
+                    onApplySavedClone = { clone -> viewModel.applySavedVoiceClone(projectId, clone) },
+                    onDeleteSavedClone = { clone -> viewModel.deleteSavedVoiceClone(clone) },
+                    onGenerateAll = { force -> viewModel.generateAllVoiceOvers(projectId, forceRegenerate = force) },
+                    onCancelGenerate = { viewModel.cancelVoiceGeneration(projectId) },
+                    onTogglePlaySegment = { path -> viewModel.togglePlayAudio(path) },
+                    onClearMessages = { viewModel.clearVoiceOverMessages(projectId) },
+                )
+            }
+        }
+
+        composable(
+            route = Routes.RENDER,
+            arguments = listOf(navArgument("projectId") { type = NavType.LongType })
+        ) { entry ->
+            val projectId = entry.arguments?.getLong("projectId") ?: return@composable
+            val project by viewModel.observeProject(projectId).collectAsStateWithLifecycle(initialValue = null)
+            val segments by viewModel.observeSegments(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
+
+            project?.let { proj ->
+                val projRenderState = renderStates[projectId] ?: com.example.ui.RenderUiState()
+                RenderScreen(
+                    project = proj,
+                    segments = segments,
+                    settings = settings,
+                    uiState = projRenderState,
+                    onBack = { navController.popBackStack() },
+                    onUpdateSettings = { syncMode, burnSub, origVol ->
+                        viewModel.updateRenderSettings(proj, syncMode, burnSub, origVol)
+                    },
+                    onToggleKeepOriginalVideo = { enabled ->
+                        viewModel.saveKeepOriginalVideo(enabled)
+                    },
+                    onUpdateSubtitleStyle = { fontId, fontPx, backdrop ->
+                        viewModel.saveSubtitleStyle(fontId, fontPx, backdrop)
+                    },
+                    onUpdateStudioConfig = { cfg ->
+                        viewModel.saveRenderStudioConfig(cfg)
+                    },
+                    onAddOverlayPhotoUri = { uri ->
+                        viewModel.addRenderOverlayPhotoFromUri(uri)
+                    },
+                    onReplaceLogoUri = { uri ->
+                        viewModel.addRenderOverlayPhotoFromUri(uri, replaceExisting = true)
+                    },
+                    onPickBgmUri = { uri -> viewModel.saveRenderBgmFromUri(uri) },
+                    onClearBgm = { viewModel.clearRenderBgm() },
+                    onUpdateBgmVolume = { vol -> viewModel.saveRenderBgmVolume(vol) },
+                    onStartRender = { targetHeight ->
+                        viewModel.startOnDeviceRender(projectId, targetHeight)
+                    },
+                    onTogglePauseRender = { viewModel.togglePauseRender(projectId) },
+                    onCancelRender = { viewModel.cancelRender(projectId) },
+                    onSaveToGallery = { viewModel.saveRenderedVideoToGallery(proj) },
+                    onDismissDoneScreen = { viewModel.dismissRenderDoneScreen(projectId) },
+                    onClearMessages = { viewModel.clearRenderMessages(projectId) },
+                )
+            }
+        }
+    }
+}
